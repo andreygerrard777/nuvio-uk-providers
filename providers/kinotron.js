@@ -87,10 +87,9 @@ function parseSearchResults(html) {
     if (!/class="[^"]*\bth-in\b[^"]*"/.test(attrs)) continue;
     var hrefMatch = /href="([^"]+)"/.exec(attrs);
     if (!hrefMatch) continue;
-    var titleMatch = /class="th-title[^"]*"[^>]*>([\s\S]*?)<\/div>/i.exec(m[2]);
-    var title = stripTags(titleMatch ? titleMatch[1] : m[2]);
-    var year = /class="th-subtitle[^"]*"[^>]*>\s*(?:<span[^>]*>\s*)?((?:19|20)\d{2})\b/i.exec(m[2]);
-    if (title) results.push({ href: hrefMatch[1], title: title, year: year ? Number(year[1]) : null });
+    var titleMatch = /class="th-title[^"]*"[^>]*>([^<]*)</.exec(m[2]);
+    var title = (titleMatch ? titleMatch[1] : stripTags(m[2])).trim();
+    if (title) results.push({ href: hrefMatch[1], title: title });
   }
   return results;
 }
@@ -104,43 +103,7 @@ function searchKinoTron(query) {
   }).then(parseSearchResults);
 }
 
-// Without a confirmed year, require an exact title or an explicitly numbered first part.
-function pickMovieMatch(results, info) {
-  var wanted = [info.title, info.originalTitle].filter(Boolean).map(normalize);
-  var best = null, bestScore = 0;
-  results.forEach(function (item) {
-    var year = item.year;
-    var aliases = item.title.split(/\s+\/\s+/).map(function (name) {
-      var suffix = /\s+\(((?:19|20)\d{2})\)\s*$/.exec(name);
-      if (suffix && !year) year = Number(suffix[1]);
-      return normalize(suffix ? name.slice(0, suffix.index) : name);
-    });
-    if (info.year && year && info.year !== year) return;
-    var sameYear = !!(info.year && year === info.year);
-    if (!sameYear && !wanted.some(function (title) { return /\d/.test(title); }) &&
-        aliases.some(function (alias) { return /(?:^|\s)(?:[2-9]|\d{2,})(?:\s|$)/.test(alias); })) return;
-    aliases.forEach(function (alias) {
-      wanted.forEach(function (title) {
-        // Some catalogs explicitly number the original as part 1.
-        var name = alias === title + ' 1' ? title : alias;
-        var similarity = 1;
-        if (name !== title) {
-          if (!sameYear) return;
-          var numbers = name.match(/\d+/g) || [];
-          if (numbers.join(' ') !== (title.match(/\d+/g) || []).join(' ')) return;
-          similarity = tokenScore(name, title);
-          if (similarity < 0.5) return;
-        }
-        var score = similarity + (sameYear ? 0.25 : 0) + (alias === title ? 0.1 : 0);
-        if (score > bestScore) { best = item; bestScore = score; }
-      });
-    });
-  });
-  return best;
-}
-
-function pickBestMatch(results, tmdbInfo, mediaType) {
-  if (mediaType !== 'tv') return pickMovieMatch(results, tmdbInfo);
+function pickBestMatch(results, tmdbInfo) {
   var best = null;
   var bestScore = 0;
   results.forEach(function (r) {
@@ -227,12 +190,10 @@ function getStreams(tmdbId, mediaType, season, episode) {
   return getTmdbInfo(tmdbId, mediaType).then(function (info) {
     if (!info.title) return [];
     return searchKinoTron(info.title).then(function (results) {
-      var match = pickBestMatch(results, info, mediaType);
-      if (match || !info.originalTitle || info.originalTitle === info.title) return match;
-      return searchKinoTron(info.originalTitle).then(function (originalResults) {
-        return pickBestMatch(originalResults, info, mediaType);
-      });
-    }).then(function (match) {
+      if (results.length || !info.originalTitle || info.originalTitle === info.title) return results;
+      return searchKinoTron(info.originalTitle);
+    }).then(function (results) {
+      var match = pickBestMatch(results, info);
       if (!match) return [];
       return fetchHtml(match.href).then(function (html) {
         var playerUrl = extractPlaynd(html);

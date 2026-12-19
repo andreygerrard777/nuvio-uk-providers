@@ -75,14 +75,10 @@ function getTmdbInfo(tmdbId, mediaType) {
 
 function parseSearchResults(html) {
   var results = [];
-  var re = /<a class="sres-wrap[^"]*" href="([^"]+)">([\s\S]*?)<\/a>/g;
+  var re = /<a class="sres-wrap[^"]*" href="([^"]+)">[\s\S]*?<h2>([^<]*)<\/h2>/g;
   var m;
   while ((m = re.exec(html))) {
-    var heading = /<h2[^>]*>([\s\S]*?)<\/h2>/i.exec(m[2]);
-    if (!heading) continue;
-    var title = heading[1].replace(/<[^>]+>/g, '').trim();
-    var year = /(?:class="[^"]*year[^"]*"[^>]*>|Рік(?: виходу| випуску)?:\s*(?:<\/?[^>]+>\s*)*)\s*((?:19|20)\d{2})\b/i.exec(m[2]);
-    if (title) results.push({ href: m[1], title: title, year: year ? Number(year[1]) : null });
+    results.push({ href: m[1], title: m[2].trim() });
   }
   return results;
 }
@@ -92,43 +88,7 @@ function searchUAFlix(query) {
   return fetchHtml(url).then(parseSearchResults);
 }
 
-// Without a confirmed year, require an exact title or an explicitly numbered first part.
-function pickMovieMatch(results, info) {
-  var wanted = [info.title, info.originalTitle].filter(Boolean).map(normalize);
-  var best = null, bestScore = 0;
-  results.forEach(function (item) {
-    var year = item.year;
-    var aliases = item.title.split(/\s+\/\s+/).map(function (name) {
-      var suffix = /\s+\(((?:19|20)\d{2})\)\s*$/.exec(name);
-      if (suffix && !year) year = Number(suffix[1]);
-      return normalize(suffix ? name.slice(0, suffix.index) : name);
-    });
-    if (info.year && year && info.year !== year) return;
-    var sameYear = !!(info.year && year === info.year);
-    if (!sameYear && !wanted.some(function (title) { return /\d/.test(title); }) &&
-        aliases.some(function (alias) { return /(?:^|\s)(?:[2-9]|\d{2,})(?:\s|$)/.test(alias); })) return;
-    aliases.forEach(function (alias) {
-      wanted.forEach(function (title) {
-        // Some catalogs explicitly number the original as part 1.
-        var name = alias === title + ' 1' ? title : alias;
-        var similarity = 1;
-        if (name !== title) {
-          if (!sameYear) return;
-          var numbers = name.match(/\d+/g) || [];
-          if (numbers.join(' ') !== (title.match(/\d+/g) || []).join(' ')) return;
-          similarity = tokenScore(name, title);
-          if (similarity < 0.5) return;
-        }
-        var score = similarity + (sameYear ? 0.25 : 0) + (alias === title ? 0.1 : 0);
-        if (score > bestScore) { best = item; bestScore = score; }
-      });
-    });
-  });
-  return best;
-}
-
-function pickBestMatch(results, tmdbInfo, mediaType) {
-  if (mediaType !== 'tv') return pickMovieMatch(results, tmdbInfo);
+function pickBestMatch(results, tmdbInfo) {
   var best = null;
   var bestScore = 0;
   results.forEach(function (r) {
@@ -263,12 +223,10 @@ function getStreams(tmdbId, mediaType, season, episode) {
   return getTmdbInfo(tmdbId, mediaType).then(function (info) {
     if (!info.title) return [];
     return searchUAFlix(info.title).then(function (results) {
-      var match = pickBestMatch(results, info, mediaType);
-      if (match || !info.originalTitle || info.originalTitle === info.title) return match;
-      return searchUAFlix(info.originalTitle).then(function (originalResults) {
-        return pickBestMatch(originalResults, info, mediaType);
-      });
-    }).then(function (match) {
+      if (results.length || !info.originalTitle || info.originalTitle === info.title) return results;
+      return searchUAFlix(info.originalTitle);
+    }).then(function (results) {
+      var match = pickBestMatch(results, info);
       if (!match) return [];
       if (mediaType !== 'tv' || !season || !episode) return resolveFromPage(match.href);
       return resolveEpisode(match.href, season, episode);

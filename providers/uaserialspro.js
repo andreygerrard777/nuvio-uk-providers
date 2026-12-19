@@ -476,42 +476,6 @@ function searchUASerials(query) {
     });
 }
 
-// Without a confirmed year, require an exact title or an explicitly numbered first part.
-function pickMovieMatch(results, info) {
-  var wanted = [info.title, info.originalTitle].filter(Boolean).map(normalize);
-  var best = null, bestScore = 0;
-  results.forEach(function (item) {
-    var year = item.year;
-    var names = [item.title, item.origTitle];
-    var aliases = names.filter(Boolean).join(' / ').split(/\s+\/\s+/).map(function (name) {
-      var suffix = /\s+\(((?:19|20)\d{2})\)\s*$/.exec(name);
-      if (suffix && !year) year = Number(suffix[1]);
-      return normalize(suffix ? name.slice(0, suffix.index) : name);
-    });
-    if (info.year && year && info.year !== year) return;
-    var sameYear = !!(info.year && year === info.year);
-    if (!sameYear && !wanted.some(function (title) { return /\d/.test(title); }) &&
-        aliases.some(function (alias) { return /(?:^|\s)(?:[2-9]|\d{2,})(?:\s|$)/.test(alias); })) return;
-    aliases.forEach(function (alias) {
-      wanted.forEach(function (title) {
-        // Some catalogs explicitly number the original as part 1.
-        var name = alias === title + ' 1' ? title : alias;
-        var similarity = 1;
-        if (name !== title) {
-          if (!sameYear) return;
-          var numbers = name.match(/\d+/g) || [];
-          if (numbers.join(' ') !== (title.match(/\d+/g) || []).join(' ')) return;
-          similarity = tokenScore(name, title);
-          if (similarity < 0.5) return;
-        }
-        var score = similarity + (sameYear ? 0.25 : 0) + (alias === title ? 0.1 : 0);
-        if (score > bestScore) { best = item; bestScore = score; }
-      });
-    });
-  });
-  return best;
-}
-
 // Two failure modes this guards against, both confirmed against real search results:
 // 1. A title with no Ukrainian TMDB translation (title===originalTitle, e.g. "War") searches in
 //    English against a Ukrainian-titled catalog, so token overlap is ~0 for the correct result
@@ -519,8 +483,7 @@ function pickMovieMatch(results, info) {
 // 2. A short/generic title (e.g. "Senna") can match a completely different production that
 //    happens to share the exact title - a confirmed year *mismatch* hard-rejects the candidate
 //    even when the title itself scores perfectly.
-function pickBestMatch(results, tmdbInfo, mediaType) {
-  if (mediaType !== 'tv') return pickMovieMatch(results, tmdbInfo);
+function pickBestMatch(results, tmdbInfo) {
   var candidates = results.filter(function (r) {
     return !(tmdbInfo.year && r.year && r.year !== tmdbInfo.year);
   });
@@ -669,12 +632,10 @@ function getStreams(tmdbId, mediaType, season, episode) {
   return getTmdbInfo(tmdbId, mediaType).then(function (info) {
     if (!info.title) return [];
     return searchUASerials(info.title).then(function (results) {
-      var match = pickBestMatch(results, info, mediaType);
-      if (match || !info.originalTitle || info.originalTitle === info.title) return match;
-      return searchUASerials(info.originalTitle).then(function (originalResults) {
-        return pickBestMatch(originalResults, info, mediaType);
-      });
-    }).then(function (match) {
+      if (pickBestMatch(results, info) || !info.originalTitle || info.originalTitle === info.title) return results;
+      return searchUASerials(info.originalTitle);
+    }).then(function (results) {
+      var match = pickBestMatch(results, info);
       if (!match) return [];
       return fetchHtml(match.href).then(function (html) {
         var tabs = extractPlayerTabs(html);
