@@ -355,10 +355,10 @@ function parseSearchResults(html, domain) {
     if (!/\.html$/.test(href) || seen[href]) continue;
     seen[href] = true;
     var local = decodeEntities(m[2]).trim();
-    var paren = decodeEntities(m[3]);
-    var yearMatch = /(?:^|,\s*)((?:19|20)\d{2})\b/.exec(paren);
+    var paren = decodeEntities(m[3].replace(/<[^>]+>/g, '')).trim();
+    var yearMatch = /(?:^|[,;]\s*)((?:19|20)\d{2})\b/.exec(paren);
     var year = yearMatch ? parseInt(yearMatch[1], 10) : null;
-    var head = yearMatch ? paren.slice(0, yearMatch.index) : '';
+    var head = yearMatch ? paren.slice(0, yearMatch.index) : paren;
     var original = head.replace(/(,\s*[а-яёіїєґ\s-]+)+$/i, '').trim();
     var kind = /\/series\//.test(href) ? 'tv'
       : /\/films\//.test(href) ? 'movie'
@@ -398,8 +398,45 @@ function searchAnyDomain(query) {
   return tryNext();
 }
 
+// Without a confirmed year, require an exact title or an explicitly numbered first part.
+function pickMovieMatch(results, info) {
+  var wanted = [info.title, info.originalTitle].filter(Boolean).map(normalize);
+  var best = null, bestScore = 0;
+  results.forEach(function (item) {
+    if (item.kind === 'tv') return;
+    var year = item.year;
+    var aliases = item.names.map(function (name) {
+      var suffix = /\s+\(((?:19|20)\d{2})\)\s*$/.exec(name);
+      if (suffix && !year) year = Number(suffix[1]);
+      return normalize(suffix ? name.slice(0, suffix.index) : name);
+    });
+    if (info.year && year && info.year !== year) return;
+    var sameYear = !!(info.year && year === info.year);
+    if (!sameYear && !wanted.some(function (title) { return /\d/.test(title); }) &&
+        aliases.some(function (alias) { return /(?:^|\s)(?:[2-9]|\d{2,})(?:\s|$)/.test(alias); })) return;
+    aliases.forEach(function (alias) {
+      wanted.forEach(function (title) {
+        // Some catalogs explicitly number the original as part 1.
+        var name = alias === title + ' 1' ? title : alias;
+        var similarity = 1;
+        if (name !== title) {
+          if (!sameYear) return;
+          var numbers = name.match(/\d+/g) || [];
+          if (numbers.join(' ') !== (title.match(/\d+/g) || []).join(' ')) return;
+          similarity = tokenScore(name, title);
+          if (similarity < 0.5) return;
+        }
+        var score = similarity + (sameYear ? 0.25 : 0) + (alias === title ? 0.1 : 0);
+        if (score > bestScore) { best = item; bestScore = score; }
+      });
+    });
+  });
+  return best;
+}
+
 function pickBestMatch(results, info, mediaType) {
-  var wanted = mediaType === 'tv' ? 'tv' : 'movie';
+  if (mediaType !== 'tv') return pickMovieMatch(results, info);
+  var wanted = 'tv';
   var candidates = [info.title, info.originalTitle].filter(Boolean);
   var best = null, bestScore = -1;
   results.forEach(function (r) {
@@ -753,7 +790,7 @@ function getStreams(tmdbId, mediaType, season, episode) {
   _trace = [];
   _started = Date.now();
   DEBUG = String(tmdbId) === DEBUG_TMDB_ID;
-  trace('v2.5.0 ' + mediaType + ' ' + tmdbId);
+  trace('v2.5.1 ' + mediaType + ' ' + tmdbId);
   return getTmdbInfo(tmdbId, mediaType).then(function (info) {
     trace('tmdb ' + info.year + ' ' + info.originalTitle);
     if (!info.title) return [];
