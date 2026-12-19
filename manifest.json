@@ -6,7 +6,7 @@
       "id": "uaflix",
       "name": "UAFlix",
       "description": "UAFLIX - фільми і серіали українською (порт з CloudStream)",
-      "version": "1.0.1",
+      "version": "1.0.0",
       "author": "ported from CakesTwix/cloudstream-extensions-uk",
       "supportedTypes": [
         "movie",
@@ -27,7 +27,7 @@
       "id": "uakino",
       "name": "Uakino",
       "description": "Uakino - фільми та серіали українською (порт з CloudStream, потребує перевірки через Cloudflare)",
-      "version": "1.2.2",
+      "version": "1.2.1",
       "author": "ported from CakesTwix/cloudstream-extensions-uk",
       "supportedTypes": [
         "movie",
@@ -48,7 +48,7 @@
       "id": "klontv",
       "name": "KlonTV",
       "description": "KlonTV - фільми, серіали, мультфільми та аніме українською (порт з CloudStream)",
-      "version": "1.0.1",
+      "version": "1.0.0",
       "author": "ported from CakesTwix/cloudstream-extensions-uk",
       "supportedTypes": [
         "movie",
@@ -69,7 +69,7 @@
       "id": "kinotron",
       "name": "KinoTron",
       "description": "KinoTron - фільми, серіали, мультфільми та аніме українською (порт з CloudStream)",
-      "version": "1.0.1",
+      "version": "1.0.0",
       "author": "ported from CakesTwix/cloudstream-extensions-uk",
       "supportedTypes": [
         "movie",
@@ -90,7 +90,7 @@
       "id": "uaserialspro",
       "name": "UASerialsPro",
       "description": "UASerialsPro - серіали, мультсеріали, аніме та фільми українською (порт з CloudStream, з власною AES-розшифровкою)",
-      "version": "1.0.2",
+      "version": "1.0.1",
       "author": "ported from CakesTwix/cloudstream-extensions-uk",
       "supportedTypes": [
         "movie",
@@ -111,7 +111,7 @@
       "id": "rezka",
       "name": "HDRezka",
       "description": "HDRezka (rezka.ag, резерв rezka-tv.org) - фільми, серіали, мультфільми, аніме; усі озвучки (українські першими), по одному посиланню 720p на озвучку, субтитри",
-      "version": "2.5.1",
+      "version": "2.5.0",
       "author": "nuvio-uk-providers, live-verified",
       "supportedTypes": [
         "movie",
